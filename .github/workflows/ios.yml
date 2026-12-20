@@ -38,7 +38,20 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           xcodebuild test -project ios/OpenWay.xcodeproj -scheme OpenWay -destination "id=$device" \
             -derivedDataPath ios/.derived -clonedSourcePackagesDirPath ios/.packages \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/openway-ios.xcresult" \
             OPENWAY_CORE_DIR="$PWD/shared/build/bin/iosSimulatorArm64/debugFramework" CODE_SIGNING_ALLOWED=NO
+      - name: Export UI test screenshots
+        if: always()
+        run: |
+          if test -d "$RUNNER_TEMP/openway-ios.xcresult"; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/openway-ios.xcresult" \
+              --output-path "$RUNNER_TEMP/ios-ui-screenshots"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openway-ios-ui-screenshots
+          path: ${{ runner.temp }}/ios-ui-screenshots/
       - name: Launch app on simulator
         run: |
           xcrun simctl install booted ios/.derived/Build/Products/Debug-iphonesimulator/OpenWay.app

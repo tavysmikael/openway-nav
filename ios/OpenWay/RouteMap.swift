@@ -26,6 +26,8 @@ struct RouteMap: UIViewRepresentable {
         map.accessibilityIdentifier = "route-map"
         map.setCenter(CLLocationCoordinate2D(latitude: -23.5505, longitude: -46.6333), zoomLevel: 13, animated: false)
         let gesture = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:)))
+        gesture.delegate = context.coordinator
+        gesture.cancelsTouchesInView = false
         map.addGestureRecognizer(gesture)
         return map
     }
@@ -52,7 +54,7 @@ struct RouteMap: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, MLNMapViewDelegate {
+    final class Coordinator: NSObject, MLNMapViewDelegate, UIGestureRecognizerDelegate {
         var parent: RouteMap
         var marker: MLNPointAnnotation?
         private var drawnOrigin: Coordinate?
@@ -61,6 +63,9 @@ struct RouteMap: UIViewRepresentable {
         private var annotations: [MLNAnnotation] = []
 
         init(_ parent: RouteMap) { self.parent = parent }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
         @objc func tap(_ gesture: UITapGestureRecognizer) {
             guard let map = gesture.view as? MLNMapView else { return }

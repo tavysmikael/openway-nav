@@ -35,11 +35,21 @@ targets:
         FRAMEWORK_SEARCH_PATHS: "$(inherited) $(OPENWAY_CORE_DIR)"
     dependencies:
       - target: OpenWay
+  OpenWayUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [OpenWayUITests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: OpenWay
 schemes:
   OpenWay:
     build:
       targets:
         OpenWay: all
         OpenWayTests: [test]
+        OpenWayUITests: [test]
     test:
-      targets: [OpenWayTests]
+      targets: [OpenWayTests, OpenWayUITests]
