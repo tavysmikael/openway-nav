@@ -1,0 +1,11 @@
+.gradle/
+.kotlin/
+.idea/
+.tooling/
+local.properties
+**/build/
+*.iml
+*.apk
+*.jks
+.env
+routing-data/

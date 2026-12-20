@@ -1,0 +1,46 @@
+name: Android
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - run: ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openway-nav-test-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  valhalla:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y osmium-tool
+      - name: Build a synthetic graph and query Valhalla
+        run: |
+          osmium cat tests/fixtures/sao-paulo-synthetic.osm -o "$RUNNER_TEMP/fixture.osm.pbf"
+          ./scripts/start-valhalla.sh "$RUNNER_TEMP/fixture.osm.pbf" > "$RUNNER_TEMP/valhalla.log" 2>&1 &
+          trap 'cat "$RUNNER_TEMP/valhalla.log"' EXIT
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8002/status >/dev/null 2>&1; then
+              ./scripts/check-valhalla.sh
+              exit
+            fi
+            sleep 2
+          done
+          exit 1

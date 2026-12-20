@@ -1,0 +1,80 @@
+# OpenWay Nav
+
+Planejamento e simulação de rotas de carro com mapas abertos. A primeira entrega é um APK Android convencional, para celular, tablet e central que aceita APK. Não é um app Android Auto ou Android Automotive OS.
+
+## Arquitetura
+
+| Responsabilidade | Integração | Limite |
+|---|---|---|
+| Mapa | MapLibre Native; estilos vetoriais Liberty e Dark do [OpenFreeMap](https://openfreemap.org/) | O mapa hospedado requer internet. Não há mapa offline. |
+| Rota | Cliente HTTP para o [Valhalla](https://valhalla.github.io/valhalla/api/turn-by-turn/api-reference/), perfil `auto`, instruções pt-BR e geometria polyline6 | Envia dois pontos ao servidor escolhido. O APK não recalcula offline. |
+| Posição | Estado local da simulação; interpolação no traçado, por tempo de manobra | O app não pede localização nem usa a posição do Android. A posição Galileo ao vivo permanece indisponível. |
+
+O motor de simulação é Kotlin puro, separado da rede e do mapa. Simula a 10× e identifica a posição como simulada inclusive na pausa e na chegada. A geometria da rota é desenhada uma vez; os ticks movem apenas o marcador.
+
+A atribuição dos dados do [OpenStreetMap](https://www.openstreetmap.org/copyright) é apresentada pelo controle de atribuição do MapLibre. Não há download em massa dos servidores de tiles do OSM. Não registramos coordenadas em logs nem pedimos localização. O mapa hospedado recebe as requisições de tiles; o servidor de rotas recebe origem e destino ao tocar em **Calcular rota**. Para não compartilhar esses pontos com o serviço de demonstração, configure seu próprio Valhalla antes de calcular.
+
+## Executar no macOS
+
+Toolchain fixado para esta entrega: JDK 17, Gradle Wrapper 8.13, Android Gradle Plugin 8.11.1, SDK 36, Kotlin 2.2.21, Compose BOM 2025.10.01 e MapLibre Native 11.13.5. A versão mínima Android é API 23; isso não significa que toda central API 23 tenha uma GPU compatível.
+
+Instale JDK 17 e Android Studio (ou SDK CLI, plataforma 36, Build Tools 35.0.0, Platform Tools e emulador). Aponte `JAVA_HOME` e `ANDROID_HOME` para as instalações. Em Mac Apple Silicon, escolha uma imagem de emulador ARM64; em Intel, use x86_64. Para hardware, habilite depuração USB.
+
+```sh
+./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+adb devices
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n org.openway.nav/.MainActivity
+```
+
+O APK de teste é assinado para depuração e permite HTTP para o roteador local. Release exige HTTPS e a configuração de assinatura do distribuidor. A CI publica o APK de teste no check **Android**.
+
+## Roteiro de demonstração
+
+1. Abra o mapa em São Paulo. Não aparece pedido de localização.
+2. Marque dois pontos com acesso por carro, por exemplo perto da Praça da Sé e da Avenida Paulista. Para repetir o teste de serviço, use `(-23.5505, -46.6333)` e `(-23.5614, -46.6559)`.
+3. Toque em **Calcular rota**. Confira o traçado, o tempo, a distância e as manobras.
+4. Toque em **Iniciar simulação**. Observe o progresso e a próxima manobra; pause, retome, aguarde a chegada e encerre. Gire o dispositivo e repita em paisagem.
+5. Para testar recuperação, aponte para um Valhalla local, pare o serviço e calcule. Reinicie o serviço e toque em **Tentar novamente** sem remarcar os pontos.
+
+O APK atual não salva nem reabre rotas. Se a rede cair após o cálculo, a rota em memória ainda pode ser simulada na sessão, mas o mapa pode ficar incompleto. Não equivale a reabrir uma rota em modo avião depois de fechar o app.
+
+## Valhalla local
+
+Com Docker em execução, forneça um extrato `.osm.pbf` autorizado de São Paulo (por exemplo, recorte obtido com [BBBike](https://extract.bbbike.org/) ou produzido a partir do [extrato Sudeste da Geofabrik](https://download.geofabrik.de/south-america/brazil/sudeste.html)). O script fixa Valhalla 3.6.3. Use um diretório de grafo novo ao trocar de extrato.
+
+```sh
+./scripts/start-valhalla.sh /caminho/sao-paulo.osm.pbf
+curl -fsS http://127.0.0.1:8002/status
+```
+
+No emulador, configure **Servidor Valhalla** como `http://10.0.2.2:8002`. Em aparelho conectado por USB, execute `adb reverse tcp:8002 tcp:8002` e configure `http://127.0.0.1:8002`. O endereço padrão é o [Valhalla público da FOSSGIS](https://valhalla1.openstreetmap.de/), para demonstração sem SLA; não use para testes de carga.
+
+O job de integração converte uma malha sintética pequena para PBF, inicializa o Valhalla e verifica distância, tempo, geometria e manobras. Para reproduzir com Docker, Osmium e jq, use dois terminais:
+
+```sh
+mkdir -p routing-data/input
+osmium cat tests/fixtures/sao-paulo-synthetic.osm -o routing-data/input/fixture.osm.pbf
+OPENWAY_ROUTING_DATA=routing-data/fixture ./scripts/start-valhalla.sh routing-data/input/fixture.osm.pbf
+```
+
+```sh
+./scripts/check-valhalla.sh
+```
+
+## Matriz e próximas validações
+
+| Plataforma | Escopo |
+|---|---|
+| Android convencional | APK de planejamento e simulação; retrato e paisagem. |
+| Central Android com APK | Provisório: ARM64, API ≥ 23, resolução inicial 1024×600 em paisagem, GPU suportada pelo MapLibre. Não certificado em veículo. |
+| Web / computador | Ainda não entregue. React, Vite e MapLibre GL JS planejados. |
+| iPhone / iPad | Ainda não entregue. SwiftUI, MapLibre Native e núcleo Kotlin Multiplatform planejados. |
+| Android Auto / AAOS | Entregas separadas, com templates da Android for Cars App Library; ainda não implementadas. |
+| CarPlay | Entrega separada; depende do app iOS e da autorização de navegação da Apple. |
+
+Para aceitar Galileo ao vivo, não basta detectar satélites Galileo ou ver que foram usados na última solução do Android. Um motor independente deve gerar a posição somente com observações Galileo identificadas, registrar a proveniência dos insumos e permitir comparação com referência independente. A validação requer dados gravados e medições reais no aparelho. Nenhuma plataforma tem essa validação nesta entrega.
+
+## Protocolo de medição
+
+No mesmo aparelho, build e rede, repita a rota pública indicada acima com mapas/roteamento próprios. Registre modelo, ABI, versão do sistema, resolução, versão do dataset e rede. Meça abertura a frio até o mapa aceitar toque (não apenas iniciar a Activity), fluidez durante pan e movimento do marcador, latências do Valhalla com cache frio/quente e memória durante exatamente o mesmo percurso. Use Macrobenchmark e Perfetto no Android; compare Baseline Profiles somente após coletar a linha de base. Resultados do emulador não substituem central real.
