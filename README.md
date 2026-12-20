@@ -78,3 +78,14 @@ Para aceitar Galileo ao vivo, não basta detectar satélites Galileo ou ver que 
 ## Protocolo de medição
 
 No mesmo aparelho, build e rede, repita a rota pública indicada acima com mapas/roteamento próprios. Registre modelo, ABI, versão do sistema, resolução, versão do dataset e rede. Meça abertura a frio até o mapa aceitar toque (não apenas iniciar a Activity), fluidez durante pan e movimento do marcador, latências do Valhalla com cache frio/quente e memória durante exatamente o mesmo percurso. Use Macrobenchmark e Perfetto no Android; compare Baseline Profiles somente após coletar a linha de base. Resultados do emulador não substituem central real.
+
+## Resultados da primeira entrega
+
+Capturas reais do Android 35 ARM64: [planejamento em retrato](docs/android-planning.png) e [simulação pausada em paisagem](docs/android-simulation.png).
+
+- **Unitários (macOS ARM64, JDK 17):** 3 passaram, incluindo decodificação, avanço, pausa, retomada e chegada. Lint, APK de teste e release também passaram localmente.
+- **Integração (Docker ARM64, Valhalla 3.6.3):** passou com a malha sintética. A primeira consulta HTTP em processo novo levou **52,9 ms**; cinco repetições, **10,6–17,0 ms** (mediana **11,4 ms**), via loopback. O cache de disco do host não foi limpo. Não representa um grafo urbano grande.
+- **Emulador (API 35 ARM64, 1080×2400, SwiftShader):** mapa OpenFreeMap e Valhalla público via rede do host. Dois toques retornaram rota de **2,5 km** no centro de São Paulo. Simulação pausada a 6% conservou o estado ao girar para paisagem, retomou, mostrou chegada a 100% e voltou ao planejamento ao encerrar.
+- **Abertura, release assinado localmente:** três partidas a frio do processo até o primeiro mapa completamente renderizado (`reportFullyDrawn`): **2.025 / 1.310 / 1.495 ms** a partir da abertura. O cache persistente não foi apagado; não é uma medida independente da latência do toque.
+- **Memória e frames, mesmo release:** um ponto de amostragem durante a simulação teve **188 MiB PSS** e **284 MiB RSS**. Em uma janela curta, `gfxinfo` contou **31 frames**, p50 **17 ms**, p95 **19 ms** e marcou 31 como jank pelo critério atual (zero pelo critério legado). O contador não isola a superfície nativa do mapa e não valida a fluidez do pan nem do marcador. Sem conclusão sobre desempenho real ou ganho de Baseline Profile.
+- **Hardware real e integrações veiculares:** não testados. A matriz permanece provisória.
