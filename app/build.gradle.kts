@@ -25,6 +25,12 @@ android {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    val scenario = rootProject.layout.projectDirectory.file("tests/fixtures/simulation.properties")
+    inputs.file(scenario)
+    systemProperty("openway.simulation.fixture", scenario.asFile.absolutePath)
+}
+
 kotlin { jvmToolchain(17) }
 
 dependencies {
