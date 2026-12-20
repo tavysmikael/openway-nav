@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "OpenWay Nav"
 include(":app")
+include(":shared")

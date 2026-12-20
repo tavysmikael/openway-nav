@@ -69,7 +69,7 @@ OPENWAY_ROUTING_DATA=routing-data/fixture ./scripts/start-valhalla.sh routing-da
 | Android convencional | APK de planejamento e simulação; retrato e paisagem. |
 | Central Android com APK | Provisório: ARM64, API ≥ 23, resolução inicial 1024×600 em paisagem, GPU suportada pelo MapLibre. Não certificado em veículo. |
 | Web / computador | React, Vite e MapLibre GL JS: planejamento, simulação e uma rota salva por navegador. Não há mapa-base nem recálculo offline. |
-| iPhone / iPad | Ainda não entregue. SwiftUI, MapLibre Native e núcleo Kotlin Multiplatform planejados. |
+| iPhone / iPad | SwiftUI e MapLibre Native 7.1.0, com núcleo Kotlin Multiplatform. Projeto para simulador; sem teste em aparelho real nesta etapa. |
 | Android Auto / AAOS | Entregas separadas, com templates da Android for Cars App Library; ainda não implementadas. |
 | CarPlay | Entrega separada; depende do app iOS e da autorização de navegação da Apple. |
 
@@ -99,6 +99,25 @@ Abra a URL exibida pelo Vite. No modo de desenvolvimento (`npm run dev`) ou prev
 3. No build de produção, visite a página online ao menos uma vez em HTTPS ou localhost para instalar o service worker. Desligue a rede, recarregue, escolha **Abrir rota salva** e **Iniciar simulação**. O traçado continua disponível num fundo sem mapa-base. O service worker guarda somente a interface, não os tiles nem as consultas Valhalla. Limpar dados do site remove a rota e o cache da interface.
 
 Os testes de navegador usam Chromium (`npx playwright install chromium && npx playwright test`, após o build). Exercitam seleção por teclado e toque, falha do roteador e retry, rota salva com rede desativada e simulação até a chegada. Android e Web usam o mesmo cenário de progresso em [simulation.properties](tests/fixtures/simulation.properties).
+
+## Executar o iOS
+
+Pré-requisitos: macOS com Xcode 16.4, simulador iOS 18.5, JDK 17 e XcodeGen. Em Apple Silicon:
+
+```sh
+./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
+xcodegen generate --spec ios/project.yml
+xcodebuild test -project ios/OpenWay.xcodeproj -scheme OpenWay \
+  -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5' \
+  -derivedDataPath ios/.derived \
+  OPENWAY_CORE_DIR="$PWD/shared/build/bin/iosSimulatorArm64/debugFramework" CODE_SIGNING_ALLOWED=NO
+```
+
+Abra o projeto gerado no Xcode, selecione o mesmo simulador e use o caminho `OPENWAY_CORE_DIR` acima na configuração de build antes de executar. Para outros alvos, gere o framework correspondente (`linkDebugFrameworkIosX64` ou `linkDebugFrameworkIosArm64`) e use o diretório correspondente. Rodar num iPhone ou iPad requer assinatura Apple; não há distribuição em loja.
+
+O roteiro no iOS é o mesmo em toque: marque origem e destino, calcule, salve, pause/retome a simulação. Em modo avião, abra a rota salva no aparelho para exibir seu traçado sem mapa-base e simular sem recálculo. Os tiles não são baixados para offline. O app não pede localização; as duas coordenadas são enviadas apenas quando o usuário solicita uma rota. O endereço padrão é o Valhalla de demonstração; em uma sessão de desenvolvimento, `OPENWAY_VALHALLA_ROUTE` permite apontar para outro endpoint HTTPS.
+
+Android e iOS usam o núcleo Kotlin Multiplatform para modelos, polyline6, progresso, fases da sessão e rótulo da fonte de posição. SwiftUI e Compose mantêm seus mapas, rede e persistência nas camadas de plataforma.
 
 ## Resultados da primeira entrega
 
