@@ -9,3 +9,5 @@ rootProject.name = "OpenWay Nav"
 include(":app")
 include(":shared")
 include(":car")
+
+include(":app-offline")
