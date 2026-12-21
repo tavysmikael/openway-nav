@@ -1,6 +1,7 @@
 package org.openway.nav
 
 import android.os.Bundle
+import android.content.Intent
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -27,19 +29,23 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         MapLibre.getInstance(this)
         setContent {
-            val dark = isSystemInDarkTheme()
-            val colors = if (dark) {
-                darkColorScheme(primary = Color(0xFF8AD5E4), onPrimary = Color(0xFF003641))
-            } else {
-                lightColorScheme(primary = Color(0xFF00677A), surface = Color(0xFFF5FAFB))
-            }
-            MaterialTheme(colorScheme = colors) {
+            OpenWayTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    Box(Modifier.safeDrawingPadding()) { OpenWay(planner, dark) }
+                    Box(Modifier.safeDrawingPadding()) { OpenWay(planner, isSystemInDarkTheme()) }
                 }
             }
         }
     }
+}
+
+@Composable
+internal fun OpenWayTheme(content: @Composable () -> Unit) {
+    val colors = if (isSystemInDarkTheme()) {
+        darkColorScheme(primary = Color(0xFF8AD5E4), onPrimary = Color(0xFF003641))
+    } else {
+        lightColorScheme(primary = Color(0xFF00677A), surface = Color(0xFFF5FAFB))
+    }
+    MaterialTheme(colorScheme = colors, content = content)
 }
 
 @Composable
@@ -107,6 +113,10 @@ private fun Controls(planner: Planner, modifier: Modifier) {
 @Composable
 private fun PlanningControls(planner: Planner) {
     Text(positionSource(planner.phase).label)
+    val context = LocalContext.current
+    TextButton(onClick = { context.startActivity(Intent(context, GnssActivity::class.java)) }) {
+        Text("Diagnóstico GNSS")
+    }
     Text(when {
         planner.origin == null -> "Toque no mapa para marcar a origem."
         planner.destination == null -> "Toque no mapa para marcar o destino."
