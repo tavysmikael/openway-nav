@@ -1,14 +1,16 @@
 package org.openway.nav
 
+import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -18,7 +20,7 @@ import org.json.JSONObject
 
 enum class RouteStatus { IDLE, LOADING, READY, UNAVAILABLE, CONNECTION_ERROR, INVALID_SERVER }
 
-class Planner : ViewModel() {
+class Planner(application: Application) : AndroidViewModel(application) {
     var origin by mutableStateOf<Point?>(null)
         private set
     var destination by mutableStateOf<Point?>(null)
@@ -33,8 +35,70 @@ class Planner : ViewModel() {
         private set
     var sample by mutableStateOf<Sample?>(null)
         private set
+    var hasSavedRoute by mutableStateOf(false)
+        private set
+    var storageBusy by mutableStateOf(false)
+        private set
+    var storageMessage by mutableStateOf<String?>(null)
+        private set
+    private val savedRoutes = SavedRouteStore(application.noBackupFilesDir)
     private var simulation: Simulation? = null
     private var request: Job? = null
+
+    init {
+        storageAction("Não foi possível verificar a rota salva.") {
+            hasSavedRoute = withContext(Dispatchers.IO) { savedRoutes.exists() }
+        }
+    }
+
+    fun saveRoute() {
+        val origin = origin ?: return
+        val destination = destination ?: return
+        val route = route ?: return
+        storageAction("Não foi possível salvar a rota.") {
+            withContext(Dispatchers.IO) { savedRoutes.save(SavedPlan(origin, destination, route)) }
+            hasSavedRoute = true
+            storageMessage = "Rota salva neste aparelho."
+        }
+    }
+
+    fun openSavedRoute() {
+        storageAction("Não foi possível abrir a rota salva.") {
+            val plan = withContext(Dispatchers.IO) { savedRoutes.read() }
+            if (phase == Phase.READY) {
+                invalidate()
+                origin = plan.origin
+                destination = plan.destination
+                loadRoute(plan.route)
+                storageMessage = "Rota salva aberta. Nenhum recálculo foi necessário."
+            }
+        }
+    }
+
+    fun deleteSavedRoute() {
+        storageAction("Não foi possível remover a rota salva.") {
+            withContext(Dispatchers.IO) { savedRoutes.delete() }
+            hasSavedRoute = false
+            storageMessage = "Rota salva removida deste aparelho."
+        }
+    }
+
+    private fun storageAction(errorMessage: String, action: suspend () -> Unit) {
+        if (storageBusy) return
+        storageBusy = true
+        storageMessage = null
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                storageMessage = errorMessage
+            } finally {
+                storageBusy = false
+            }
+        }
+    }
 
     fun select(point: Point) {
         if (phase != Phase.READY) return
@@ -66,6 +130,13 @@ class Planner : ViewModel() {
         simulation = null
         sample = null
         phase = Phase.READY
+        storageMessage = null
+    }
+
+    private fun loadRoute(value: Route) {
+        route = value
+        simulation = Simulation(value)
+        status = RouteStatus.READY
     }
 
     fun calculate() {
@@ -82,9 +153,7 @@ class Planner : ViewModel() {
         status = RouteStatus.LOADING
         request = viewModelScope.launch {
             try {
-                route = withContext(Dispatchers.IO) { Valhalla.route(endpoint, start, finish) }
-                simulation = Simulation(checkNotNull(route))
-                status = RouteStatus.READY
+                loadRoute(withContext(Dispatchers.IO) { Valhalla.route(endpoint, start, finish) })
             } catch (_: RouteUnavailable) {
                 status = RouteStatus.UNAVAILABLE
             } catch (_: IOException) {

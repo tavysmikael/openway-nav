@@ -143,7 +143,20 @@ private fun PlanningControls(planner: Planner) {
     planner.route?.let { route ->
         val distance = String.format(Locale.forLanguageTag("pt-BR"), "%.1f", route.kilometers)
         Text("$distance km · ${(route.seconds / 60).toInt().coerceAtLeast(1)} min estimados")
-        Button(onClick = planner::start) { Text("Iniciar simulação") }
+        Button(onClick = planner::start, enabled = !planner.storageBusy) { Text("Iniciar simulação") }
+        OutlinedButton(onClick = planner::saveRoute, enabled = !planner.storageBusy) { Text("Salvar rota") }
+    }
+    HorizontalDivider()
+    Text("Disponibilidade offline", style = MaterialTheme.typography.titleMedium)
+    Text(if (planner.hasSavedRoute) "Rota salva neste aparelho" else "Nenhuma rota salva")
+    Text("Mapa-base offline: indisponível")
+    Text("Recálculo offline: indisponível")
+    if (planner.hasSavedRoute) {
+        Button(onClick = planner::openSavedRoute, enabled = !planner.storageBusy) { Text("Abrir rota salva") }
+        TextButton(onClick = planner::deleteSavedRoute, enabled = !planner.storageBusy) { Text("Remover rota salva") }
+    }
+    planner.storageMessage?.let { Text(it) }
+    planner.route?.let { route ->
         Text("Manobras", style = MaterialTheme.typography.titleMedium)
         route.maneuvers.forEach { Text(it.instruction) }
     }
