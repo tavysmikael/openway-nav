@@ -205,3 +205,6 @@ adb shell cmd connectivity airplane-mode disable
 
 O teste instrumental é funcional; não mede tempo de rota fria/quente
 em release nem substitui um teste em central física.
+
+[Captura do piloto no emulador](docs/android-offline-pilot.png): mapa
+renderizado em modo avião, com rota de 2,0 km calculada no aparelho.
