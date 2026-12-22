@@ -80,7 +80,7 @@ private fun Controls(planner: Planner, modifier: Modifier) {
         val phase = planner.phase
         if (phase != Phase.READY) {
             val sample = planner.sample
-            Text("Posição simulada · 10×", style = MaterialTheme.typography.titleMedium)
+            Text(positionSource(phase).label, style = MaterialTheme.typography.titleMedium)
             Text(when (phase) {
                 Phase.RUNNING -> "Simulação em andamento"
                 Phase.PAUSED -> "Simulação pausada"
@@ -106,7 +106,7 @@ private fun Controls(planner: Planner, modifier: Modifier) {
 
 @Composable
 private fun PlanningControls(planner: Planner) {
-    Text("Posição Galileo indisponível")
+    Text(positionSource(planner.phase).label)
     Text(when {
         planner.origin == null -> "Toque no mapa para marcar a origem."
         planner.destination == null -> "Toque no mapa para marcar o destino."

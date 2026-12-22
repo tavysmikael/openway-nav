@@ -100,3 +100,6 @@ fun decodePolyline6(encoded: String): List<Point> {
         }
     }
 }
+
+fun decodePolyline6OrNull(encoded: String): List<Point>? =
+    runCatching { decodePolyline6(encoded) }.getOrNull()
