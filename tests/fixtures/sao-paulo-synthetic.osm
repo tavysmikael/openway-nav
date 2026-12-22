@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic streets near São Paulo, independent of any real journey or OSM extract. -->
+<osm version="0.6" generator="OpenWay Nav test">
+  <node id="1" version="1" lat="-23.5500" lon="-46.6400"/>
+  <node id="2" version="1" lat="-23.5500" lon="-46.6380"/>
+  <node id="3" version="1" lat="-23.5480" lon="-46.6380"/>
+  <node id="4" version="1" lat="-23.5480" lon="-46.6360"/>
+  <way id="10" version="1">
+    <nd ref="1"/><nd ref="2"/>
+    <tag k="highway" v="residential"/><tag k="name" v="Rua Teste A"/>
+  </way>
+  <way id="11" version="1">
+    <nd ref="2"/><nd ref="3"/>
+    <tag k="highway" v="residential"/><tag k="name" v="Rua Teste B"/>
+  </way>
+  <way id="12" version="1">
+    <nd ref="3"/><nd ref="4"/>
+    <tag k="highway" v="residential"/><tag k="name" v="Rua Teste C"/>
+  </way>
+</osm>
