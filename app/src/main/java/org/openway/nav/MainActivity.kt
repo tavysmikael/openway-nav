@@ -149,7 +149,7 @@ private fun PlanningControls(planner: Planner) {
     HorizontalDivider()
     Text("Disponibilidade offline", style = MaterialTheme.typography.titleMedium)
     Text(if (planner.hasSavedRoute) "Rota salva neste aparelho" else "Nenhuma rota salva")
-    Text("Mapa-base offline: indisponível")
+    Text("Mapa-base offline: ${OfflineBasemap.region}")
     Text("Recálculo offline: indisponível")
     if (planner.hasSavedRoute) {
         Button(onClick = planner::openSavedRoute, enabled = !planner.storageBusy) { Text("Abrir rota salva") }

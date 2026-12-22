@@ -6,7 +6,7 @@ Planejamento e simulação de rotas de carro com mapas abertos. A primeira entre
 
 | Responsabilidade | Integração | Limite |
 |---|---|---|
-| Mapa | MapLibre Native; estilos vetoriais Liberty e Dark do [OpenFreeMap](https://openfreemap.org/) | O mapa hospedado requer internet. Não há mapa offline. |
+| Mapa | MapLibre Native; estilos vetoriais Liberty e Dark do [OpenFreeMap](https://openfreemap.org/) | O mapa hospedado requer internet; o mapa-base local cobre o Centro de São Paulo. |
 | Rota | Cliente HTTP para o [Valhalla](https://valhalla.github.io/valhalla/api/turn-by-turn/api-reference/), perfil `auto`, instruções pt-BR e geometria polyline6 | Envia dois pontos ao servidor escolhido. O APK não recalcula offline. |
 | Posição | Estado local da simulação; interpolação no traçado, por tempo de manobra | Planejamento e simulação não pedem localização. A posição Galileo ao vivo permanece indisponível. |
 
@@ -39,7 +39,7 @@ O APK de teste é assinado para depuração e permite HTTP para o roteador local
 
 6. Toque em **Salvar rota**, feche o aplicativo e reabra em modo avião. Selecione **Abrir rota salva** e **Iniciar simulação**. O traçado e as manobras são carregados do aparelho sem consultar o Valhalla.
 
-O Android conserva uma rota por instalação, somente após ação explícita, em arquivo privado excluído de backup. Salvar novamente substitui a cópia; **Remover rota salva** apaga a cópia sem apagar a rota que está aberta na sessão. Sem mapa-base, o traçado aparece num fundo liso; não há pacote de tiles nem recálculo offline.
+O Android conserva uma rota por instalação, somente após ação explícita, em arquivo privado excluído de backup. Salvar novamente substitui a cópia; **Remover rota salva** apaga a cópia sem apagar a rota que está aberta na sessão. O traçado continua acessível fora da cobertura do mapa-base local; este APK não recalcula offline.
 
 ## Valhalla local
 
@@ -135,3 +135,28 @@ Capturas reais do Android 35 ARM64: [planejamento em retrato](docs/android-plann
 - **Abertura, release assinado localmente:** três partidas a frio do processo até o primeiro mapa completamente renderizado (`reportFullyDrawn`): **2.025 / 1.310 / 1.495 ms** a partir da abertura. O cache persistente não foi apagado; não é uma medida independente da latência do toque.
 - **Memória e frames, mesmo release:** um ponto de amostragem durante a simulação teve **188 MiB PSS** e **284 MiB RSS**. Em uma janela curta, `gfxinfo` contou **31 frames**, p50 **17 ms**, p95 **19 ms** e marcou 31 como jank pelo critério atual (zero pelo critério legado). O contador não isola a superfície nativa do mapa e não valida a fluidez do pan nem do marcador. Sem conclusão sobre desempenho real ou ganho de Baseline Profile.
 - **Hardware real e integrações veiculares:** não testados. A matriz permanece provisória.
+
+### Mapa-base offline: Centro de São Paulo (Android)
+
+O APK inclui um recorte vetorial de aproximadamente 1,2 MiB, sem busca,
+nomes de ruas ou cobertura nacional. Use **Usar mapa offline** ou abra o
+app sem conexão. Fora do recorte, o fundo pode ficar vazio; os pontos e
+o traçado da rota continuam disponíveis. O recorte usa dados
+[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+(ODbL), distribuídos como mapa vetorial pela
+[Protomaps](https://docs.protomaps.com/basemaps/downloads).
+Não há download de tiles públicos do OpenStreetMap.
+
+Para reproduzir, use `go-pmtiles v1.31.2`:
+
+```sh
+pmtiles extract https://build.protomaps.com/20261215.pmtiles /tmp/openway-sp.pmtiles \
+  --bbox=-46.68,-23.58,-46.60,-23.52 --minzoom=9 --maxzoom=15
+pmtiles extract /tmp/openway-sp.pmtiles app/src/main/assets/centro-sp.pmtiles \
+  --bbox=-46.659,-23.567,-46.626,-23.540 --minzoom=10 --maxzoom=14
+pmtiles verify app/src/main/assets/centro-sp.pmtiles
+```
+
+No Android, o arquivo versionado é copiado para armazenamento privado
+antes de o MapLibre solicitar os intervalos de bytes. O estilo local
+não usa tiles, fontes ou sprites remotos.

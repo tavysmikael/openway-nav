@@ -13,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -32,7 +33,7 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
-private enum class MapStyleStatus { LOADING, ONLINE, NO_BASEMAP }
+private enum class MapStyleStatus { LOADING, ONLINE, LOCAL, NO_BASEMAP }
 
 @Suppress("DEPRECATION")
 @Composable
@@ -43,6 +44,7 @@ fun RouteMap(planner: Planner, dark: Boolean, modifier: Modifier) {
     var styleStatus by remember(view) { mutableStateOf(MapStyleStatus.LOADING) }
     var styleRevision by remember(view) { mutableIntStateOf(0) }
     var retry by remember(view) { mutableIntStateOf(0) }
+    var preferLocal by rememberSaveable { mutableStateOf(false) }
     DisposableEffect(view, activity) {
         val lifecycle = object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onStart(owner: androidx.lifecycle.LifecycleOwner) { view.onStart() }
@@ -62,7 +64,7 @@ fun RouteMap(planner: Planner, dark: Boolean, modifier: Modifier) {
         }
         view.addOnDidFinishRenderingMapListener(rendered)
         view.getMapAsync {
-            it.cameraPosition = CameraPosition.Builder().target(LatLng(-23.5505, -46.6333)).zoom(13.0).build()
+            it.cameraPosition = CameraPosition.Builder().target(LatLng(-23.5535, -46.6425)).zoom(14.0).build()
             it.addOnMapClickListener { point ->
                 planner.select(Point(point.latitude, point.longitude))
                 true
@@ -78,27 +80,23 @@ fun RouteMap(planner: Planner, dark: Boolean, modifier: Modifier) {
             view.onDestroy()
         }
     }
-    LaunchedEffect(map, dark, retry) {
+    LaunchedEffect(map, dark, retry, preferLocal) {
         val currentMap = map ?: return@LaunchedEffect
         styleStatus = MapStyleStatus.LOADING
         val network = activity.getSystemService(ConnectivityManager::class.java)?.activeNetwork
-        val online = if (network != null) {
-            val loaded = CompletableDeferred<Boolean>()
-            val failure = MapView.OnDidFailLoadingMapListener { loaded.complete(false) }
-            view.addOnDidFailLoadingMapListener(failure)
-            try {
-                val style = if (dark) "dark" else "liberty"
-                currentMap.setStyle(Style.Builder().fromUri("https://tiles.openfreemap.org/styles/$style")) {
-                    loaded.complete(true)
-                }
-                withTimeoutOrNull(12_000) { loaded.await() } == true
-            } finally {
-                view.removeOnDidFailLoadingMapListener(failure)
-            }
-        } else false
+        val theme = if (dark) "dark" else "liberty"
+        val online = !preferLocal && network != null && loadStyle(
+            view, currentMap, Style.Builder().fromUri("https://tiles.openfreemap.org/styles/$theme"),
+        )
+        val localStyle = if (online) null else offlineArchiveUri(activity)?.let { uri ->
+            Style.Builder().fromJson(OfflineBasemap.style(dark, uri))
+        }
         if (online) {
             styleRevision++
             styleStatus = MapStyleStatus.ONLINE
+        } else if (localStyle != null && loadStyle(view, currentMap, localStyle)) {
+            styleRevision++
+            styleStatus = MapStyleStatus.LOCAL
         } else {
             val background = if (dark) "#183337" else "#d1e4df"
             val blank = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"$background"}}]}"""
@@ -156,7 +154,12 @@ fun RouteMap(planner: Planner, dark: Boolean, modifier: Modifier) {
     Box(modifier) {
         AndroidView(factory = { view }, modifier = Modifier.matchParentSize())
         Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)) {
-            Text("© OpenStreetMap · OpenFreeMap", Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            val attribution = when (styleStatus) {
+                MapStyleStatus.LOCAL -> OfflineBasemap.attribution
+                MapStyleStatus.ONLINE -> "© OpenStreetMap · OpenFreeMap"
+                else -> "© OpenStreetMap"
+            }
+            Text(attribution, Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 style = MaterialTheme.typography.labelSmall)
         }
         if (styleStatus == MapStyleStatus.LOADING) {
@@ -171,7 +174,26 @@ fun RouteMap(planner: Planner, dark: Boolean, modifier: Modifier) {
             Surface(Modifier.align(Alignment.TopCenter).padding(8.dp)) {
                 TextButton(onClick = { retry++ }) { Text("Mapa-base indisponível · Tentar novamente") }
             }
+        } else {
+            val local = styleStatus == MapStyleStatus.LOCAL
+            Surface(Modifier.align(Alignment.TopCenter).padding(8.dp)) {
+                TextButton(onClick = { preferLocal = !local; retry++ }) {
+                    Text(if (local) "Mapa offline · ${OfflineBasemap.region}" else "Usar mapa offline")
+                }
+            }
         }
+    }
+}
+
+private suspend fun loadStyle(view: MapView, map: MapLibreMap, builder: Style.Builder): Boolean {
+    val loaded = CompletableDeferred<Boolean>()
+    val failure = MapView.OnDidFailLoadingMapListener { loaded.complete(false) }
+    view.addOnDidFailLoadingMapListener(failure)
+    return try {
+        map.setStyle(builder) { loaded.complete(true) }
+        withTimeoutOrNull(12_000) { loaded.await() } == true
+    } finally {
+        view.removeOnDidFailLoadingMapListener(failure)
     }
 }
 
