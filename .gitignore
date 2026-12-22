@@ -9,3 +9,8 @@ local.properties
 *.jks
 .env
 routing-data/
+
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/

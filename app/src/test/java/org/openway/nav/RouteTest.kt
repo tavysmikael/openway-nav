@@ -1,30 +1,41 @@
 package org.openway.nav
 
+import java.io.File
+import java.io.InputStreamReader
+import java.util.Properties
 import org.junit.Assert.*
 import org.junit.Test
 
 class RouteTest {
-    private val shape = listOf(Point(-23.55, -46.64), Point(-23.55, -46.63), Point(-23.55, -46.62))
-    private val route = Route(shape, 2.0, 30.0, listOf(
+    private val scenario = Properties().apply {
+        File(checkNotNull(System.getProperty("openway.simulation.fixture"))).inputStream().use { stream ->
+            load(InputStreamReader(stream, Charsets.UTF_8))
+        }
+    }
+    private val shape = scenario.getProperty("shape").split(";").map {
+        val (longitude, latitude) = it.split(",").map(String::toDouble)
+        Point(latitude, longitude)
+    }
+    private val route = Route(shape, 2.0, value("totalSeconds"), listOf(
         Maneuver("Siga em frente", 0, 1, 10.0),
-        Maneuver("Vire à direita", 1, 2, 20.0),
+        Maneuver(scenario.getProperty("nextInstruction"), 1, 2, 20.0),
         Maneuver("Seu destino está à frente", 2, 2, 0.0),
     ))
 
     @Test fun simulationUsesManeuverTimingAndArrivesAfterResume() {
         val simulation = Simulation(route)
         simulation.start()
-        simulation.advance(5.0)
+        simulation.advance(value("halfwaySeconds"))
         val halfway = simulation.sample()
-        assertEquals(-46.635, halfway.point.lon, 0.000001)
-        assertEquals("Vire à direita", halfway.instruction)
-        assertTrue(halfway.metersToManeuver in 500.0..520.0)
+        assertEquals(value("halfwayLongitude"), halfway.point.lon, 0.000001)
+        assertEquals(scenario.getProperty("nextInstruction"), halfway.instruction)
+        assertTrue(halfway.metersToManeuver in value("minMeters")..value("maxMeters"))
         simulation.pause()
         simulation.advance(100.0)
         assertEquals(Phase.PAUSED, simulation.phase)
         assertEquals(halfway, simulation.sample())
         simulation.resume()
-        simulation.advance(25.0)
+        simulation.advance(route.seconds - value("halfwaySeconds"))
         assertEquals(Phase.ARRIVED, simulation.phase)
         assertEquals(shape.last(), simulation.sample().point)
         assertEquals(1f, simulation.sample().progress)
@@ -32,6 +43,8 @@ class RouteTest {
         assertEquals(Phase.READY, simulation.phase)
         assertEquals(shape.first(), simulation.sample().point)
     }
+
+    private fun value(key: String) = scenario.getProperty(key).toDouble()
 
     @Test fun polylineDecodesNegativeDeltasAndRepeatedPoints() {
         assertEquals(

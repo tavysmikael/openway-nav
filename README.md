@@ -68,7 +68,7 @@ OPENWAY_ROUTING_DATA=routing-data/fixture ./scripts/start-valhalla.sh routing-da
 |---|---|
 | Android convencional | APK de planejamento e simulação; retrato e paisagem. |
 | Central Android com APK | Provisório: ARM64, API ≥ 23, resolução inicial 1024×600 em paisagem, GPU suportada pelo MapLibre. Não certificado em veículo. |
-| Web / computador | Ainda não entregue. React, Vite e MapLibre GL JS planejados. |
+| Web / computador | React, Vite e MapLibre GL JS: planejamento, simulação e uma rota salva por navegador. Não há mapa-base nem recálculo offline. |
 | iPhone / iPad | Ainda não entregue. SwiftUI, MapLibre Native e núcleo Kotlin Multiplatform planejados. |
 | Android Auto / AAOS | Entregas separadas, com templates da Android for Cars App Library; ainda não implementadas. |
 | CarPlay | Entrega separada; depende do app iOS e da autorização de navegação da Apple. |
@@ -78,6 +78,27 @@ Para aceitar Galileo ao vivo, não basta detectar satélites Galileo ou ver que 
 ## Protocolo de medição
 
 No mesmo aparelho, build e rede, repita a rota pública indicada acima com mapas/roteamento próprios. Registre modelo, ABI, versão do sistema, resolução, versão do dataset e rede. Meça abertura a frio até o mapa aceitar toque (não apenas iniciar a Activity), fluidez durante pan e movimento do marcador, latências do Valhalla com cache frio/quente e memória durante exatamente o mesmo percurso. Use Macrobenchmark e Perfetto no Android; compare Baseline Profiles somente após coletar a linha de base. Resultados do emulador não substituem central real.
+
+## Executar a Web
+
+Use Node.js 24 LTS. As versões de React, TypeScript, Vite e MapLibre GL JS estão fixadas no lockfile.
+
+```sh
+cd web
+npm ci
+npm run lint
+npm test
+npm run build
+npm run preview
+```
+
+Abra a URL exibida pelo Vite. No modo de desenvolvimento (`npm run dev`) ou preview, o proxy envia as coordenadas selecionadas ao Valhalla público; defina `OPENWAY_VALHALLA=http://127.0.0.1:8002` antes de iniciar o processo para usar o Valhalla local. Em hospedagem estática, configure um proxy para `/valhalla/route` ou defina `VITE_VALHALLA_ROUTE` como o endereço completo do endpoint HTTPS antes do build. O endpoint externo precisa aceitar CORS. O mapa ainda usa tiles vetoriais do OpenFreeMap.
+
+1. Clique ou toque em dois pontos no mapa. Com teclado, dê foco ao mapa, use as setas para mover e pressione **Enter** para marcar o centro; o botão **Marcar centro do mapa** também funciona.
+2. Selecione **Calcular rota**, confira o resumo e as manobras e selecione **Salvar rota**. Salvar novamente substitui a rota anterior neste perfil e origem do navegador; **Remover** apaga a cópia.
+3. No build de produção, visite a página online ao menos uma vez em HTTPS ou localhost para instalar o service worker. Desligue a rede, recarregue, escolha **Abrir rota salva** e **Iniciar simulação**. O traçado continua disponível num fundo sem mapa-base. O service worker guarda somente a interface, não os tiles nem as consultas Valhalla. Limpar dados do site remove a rota e o cache da interface.
+
+Os testes de navegador usam Chromium (`npx playwright install chromium && npx playwright test`, após o build). Exercitam seleção por teclado e toque, falha do roteador e retry, rota salva com rede desativada e simulação até a chegada. Android e Web usam o mesmo cenário de progresso em [simulation.properties](tests/fixtures/simulation.properties).
 
 ## Resultados da primeira entrega
 
