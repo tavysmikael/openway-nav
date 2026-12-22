@@ -37,7 +37,9 @@ O APK de teste é assinado para depuração e permite HTTP para o roteador local
 4. Toque em **Iniciar simulação**. Observe o progresso e a próxima manobra; pause, retome, aguarde a chegada e encerre. Gire o dispositivo e repita em paisagem.
 5. Para testar recuperação, aponte para um Valhalla local, pare o serviço e calcule. Reinicie o serviço e toque em **Tentar novamente** sem remarcar os pontos.
 
-O APK atual não salva nem reabre rotas. Se a rede cair após o cálculo, a rota em memória ainda pode ser simulada na sessão, mas o mapa pode ficar incompleto. Não equivale a reabrir uma rota em modo avião depois de fechar o app.
+6. Toque em **Salvar rota**, feche o aplicativo e reabra em modo avião. Selecione **Abrir rota salva** e **Iniciar simulação**. O traçado e as manobras são carregados do aparelho sem consultar o Valhalla.
+
+O Android conserva uma rota por instalação, somente após ação explícita, em arquivo privado excluído de backup. Salvar novamente substitui a cópia; **Remover rota salva** apaga a cópia sem apagar a rota que está aberta na sessão. Sem mapa-base, o traçado aparece num fundo liso; não há pacote de tiles nem recálculo offline.
 
 ## Valhalla local
 
@@ -76,6 +78,8 @@ OPENWAY_ROUTING_DATA=routing-data/fixture ./scripts/start-valhalla.sh routing-da
 Para aceitar Galileo ao vivo, não basta detectar satélites Galileo ou ver que foram usados na última solução do Android. Um motor independente deve gerar a posição somente com observações Galileo identificadas, registrar a proveniência dos insumos e permitir comparação com referência independente. A validação requer dados gravados e medições reais no aparelho. Nenhuma plataforma tem essa validação nesta entrega.
 
 Consulte [o painel GNSS e o replay Galileo em bancada](docs/gnss-validation.md) para reproduzir a avaliação do RTKLIB. A [matriz de integração veicular](docs/vehicle-integration.md) separa base, build, simulador e veículo.
+
+Os testes que exigem aparelho, central ou autorização externa estão reunidos na [validação final](docs/final-validation.md).
 
 ## Protocolo de medição
 

@@ -4,17 +4,21 @@ import android.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.net.ConnectivityManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.android.annotations.Marker
 import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.annotations.IconFactory
@@ -28,14 +32,17 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
+private enum class MapStyleStatus { LOADING, ONLINE, NO_BASEMAP }
+
 @Suppress("DEPRECATION")
 @Composable
 fun RouteMap(planner: Planner, dark: Boolean, modifier: Modifier) {
     val activity = LocalActivity.current as MainActivity
     val view = remember(activity) { MapView(activity).apply { onCreate(null) } }
     var map by remember(view) { mutableStateOf<MapLibreMap?>(null) }
-    var styleReady by remember(view) { mutableStateOf(false) }
-    var mapFailed by remember(view) { mutableStateOf(false) }
+    var styleStatus by remember(view) { mutableStateOf(MapStyleStatus.LOADING) }
+    var styleRevision by remember(view) { mutableIntStateOf(0) }
+    var retry by remember(view) { mutableIntStateOf(0) }
     DisposableEffect(view, activity) {
         val lifecycle = object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onStart(owner: androidx.lifecycle.LifecycleOwner) { view.onStart() }
@@ -50,11 +57,9 @@ fun RouteMap(planner: Planner, dark: Boolean, modifier: Modifier) {
         }
         activity.registerComponentCallbacks(callbacks)
         activity.lifecycle.addObserver(lifecycle)
-        val failure = MapView.OnDidFailLoadingMapListener { mapFailed = true }
         val rendered = MapView.OnDidFinishRenderingMapListener { fully ->
-            if (fully && styleReady) activity.reportFullyDrawn()
+            if (fully && styleStatus != MapStyleStatus.LOADING) activity.reportFullyDrawn()
         }
-        view.addOnDidFailLoadingMapListener(failure)
         view.addOnDidFinishRenderingMapListener(rendered)
         view.getMapAsync {
             it.cameraPosition = CameraPosition.Builder().target(LatLng(-23.5505, -46.6333)).zoom(13.0).build()
@@ -67,40 +72,60 @@ fun RouteMap(planner: Planner, dark: Boolean, modifier: Modifier) {
         onDispose {
             activity.lifecycle.removeObserver(lifecycle)
             activity.unregisterComponentCallbacks(callbacks)
-            view.removeOnDidFailLoadingMapListener(failure)
             view.removeOnDidFinishRenderingMapListener(rendered)
             if (activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) view.onPause()
             if (activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) view.onStop()
             view.onDestroy()
         }
     }
-    LaunchedEffect(map, dark) {
-        styleReady = false
-        mapFailed = false
-        val style = if (dark) "dark" else "liberty"
-        map?.setStyle(Style.Builder().fromUri("https://tiles.openfreemap.org/styles/$style")) {
-            styleReady = true
-            mapFailed = false
+    LaunchedEffect(map, dark, retry) {
+        val currentMap = map ?: return@LaunchedEffect
+        styleStatus = MapStyleStatus.LOADING
+        val network = activity.getSystemService(ConnectivityManager::class.java)?.activeNetwork
+        val online = if (network != null) {
+            val loaded = CompletableDeferred<Boolean>()
+            val failure = MapView.OnDidFailLoadingMapListener { loaded.complete(false) }
+            view.addOnDidFailLoadingMapListener(failure)
+            try {
+                val style = if (dark) "dark" else "liberty"
+                currentMap.setStyle(Style.Builder().fromUri("https://tiles.openfreemap.org/styles/$style")) {
+                    loaded.complete(true)
+                }
+                withTimeoutOrNull(12_000) { loaded.await() } == true
+            } finally {
+                view.removeOnDidFailLoadingMapListener(failure)
+            }
+        } else false
+        if (online) {
+            styleRevision++
+            styleStatus = MapStyleStatus.ONLINE
+        } else {
+            val background = if (dark) "#183337" else "#d1e4df"
+            val blank = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"$background"}}]}"""
+            val loaded = CompletableDeferred<Unit>()
+            currentMap.setStyle(Style.Builder().fromJson(blank)) { loaded.complete(Unit) }
+            loaded.await()
+            styleRevision++
+            styleStatus = MapStyleStatus.NO_BASEMAP
         }
     }
-    val ready = map.takeIf { styleReady }
-    DisposableEffect(ready, planner.origin, planner.destination) {
+    val ready = map.takeIf { styleStatus != MapStyleStatus.LOADING }
+    DisposableEffect(ready, styleRevision, planner.origin, planner.destination) {
         val markers = listOfNotNull(
             planner.origin?.let { ready?.addMarker(MarkerOptions().position(it.latLng()).title("Origem")) },
             planner.destination?.let { ready?.addMarker(MarkerOptions().position(it.latLng()).title("Destino")) },
         )
         onDispose { markers.forEach { ready?.removeAnnotation(it) } }
     }
-    DisposableEffect(ready, planner.route) {
+    DisposableEffect(ready, styleRevision, planner.route, dark) {
         val line: Polyline? = planner.route?.let { route ->
             val coordinates = route.shape.map(Point::latLng)
             if (coordinates.any { it != coordinates.first() }) {
                 val bounds = LatLngBounds.Builder().includes(coordinates).build()
                 ready?.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 48), 450)
             }
-            ready?.addPolyline(
-                PolylineOptions().addAll(coordinates).width(6f).color(Color.rgb(0, 116, 140)),
-            )
+            val lineColor = if (dark) Color.rgb(109, 207, 221) else Color.rgb(0, 116, 140)
+            ready?.addPolyline(PolylineOptions().addAll(coordinates).width(6f).color(lineColor))
         }
         onDispose { line?.let { ready?.removeAnnotation(it) } }
     }
@@ -120,7 +145,7 @@ fun RouteMap(planner: Planner, dark: Boolean, modifier: Modifier) {
         IconFactory.getInstance(activity).fromBitmap(bitmap)
     }
     var simulatedMarker by remember { mutableStateOf<Marker?>(null) }
-    DisposableEffect(ready, inSimulation) {
+    DisposableEffect(ready, styleRevision, inSimulation) {
         val marker = planner.sample?.takeIf { inSimulation }?.let {
             ready?.addMarker(MarkerOptions().position(it.point.latLng()).icon(simulationIcon).title("Posição simulada"))
         }
@@ -134,13 +159,17 @@ fun RouteMap(planner: Planner, dark: Boolean, modifier: Modifier) {
             Text("© OpenStreetMap · OpenFreeMap", Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 style = MaterialTheme.typography.labelSmall)
         }
-        if (mapFailed || !styleReady) {
+        if (styleStatus == MapStyleStatus.LOADING) {
             Surface(Modifier.align(Alignment.TopCenter).padding(8.dp)) {
                 Text(
-                    if (mapFailed) "Não foi possível carregar o mapa." else "Carregando mapa…",
+                    "Carregando mapa…",
                     Modifier.padding(8.dp),
                     style = MaterialTheme.typography.labelLarge,
                 )
+            }
+        } else if (styleStatus == MapStyleStatus.NO_BASEMAP) {
+            Surface(Modifier.align(Alignment.TopCenter).padding(8.dp)) {
+                TextButton(onClick = { retry++ }) { Text("Mapa-base indisponível · Tentar novamente") }
             }
         }
     }
