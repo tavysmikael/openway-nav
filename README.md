@@ -70,8 +70,8 @@ OPENWAY_ROUTING_DATA=routing-data/fixture ./scripts/start-valhalla.sh routing-da
 | Central Android com APK | Provisório: ARM64, API ≥ 23, resolução inicial 1024×600 em paisagem, GPU suportada pelo MapLibre. Não certificado em veículo. |
 | Web / computador | React, Vite e MapLibre GL JS: planejamento, simulação e uma rota salva por navegador. Não há mapa-base nem recálculo offline. |
 | iPhone / iPad | SwiftUI e MapLibre Native 7.1.0, com núcleo Kotlin Multiplatform. Projeto para simulador; sem teste em aparelho real nesta etapa. |
-| Android Auto / AAOS | Entregas separadas, com templates da Android for Cars App Library; ainda não implementadas. |
-| CarPlay | Entrega separada; depende do app iOS e da autorização de navegação da Apple. |
+| Android Auto / AAOS | APKs de demonstração separados com templates da Android for Cars App Library. Host AAOS testado no emulador; projeção Android Auto não validada. |
+| CarPlay | Adaptador compilado com o app iOS; a cena fica desativada até obter autorização de navegação e provisionamento da Apple. |
 
 Para aceitar Galileo ao vivo, não basta detectar satélites Galileo ou ver que foram usados na última solução do Android. Um motor independente deve gerar a posição somente com observações Galileo identificadas, registrar a proveniência dos insumos e permitir comparação com referência independente. A validação requer dados gravados e medições reais no aparelho. Nenhuma plataforma tem essa validação nesta entrega.
 
