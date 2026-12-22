@@ -8,11 +8,11 @@ Planejamento e simulação de rotas de carro com mapas abertos. A primeira entre
 |---|---|---|
 | Mapa | MapLibre Native; estilos vetoriais Liberty e Dark do [OpenFreeMap](https://openfreemap.org/) | O mapa hospedado requer internet. Não há mapa offline. |
 | Rota | Cliente HTTP para o [Valhalla](https://valhalla.github.io/valhalla/api/turn-by-turn/api-reference/), perfil `auto`, instruções pt-BR e geometria polyline6 | Envia dois pontos ao servidor escolhido. O APK não recalcula offline. |
-| Posição | Estado local da simulação; interpolação no traçado, por tempo de manobra | O app não pede localização nem usa a posição do Android. A posição Galileo ao vivo permanece indisponível. |
+| Posição | Estado local da simulação; interpolação no traçado, por tempo de manobra | Planejamento e simulação não pedem localização. A posição Galileo ao vivo permanece indisponível. |
 
 O motor de simulação é Kotlin puro, separado da rede e do mapa. Simula a 10× e identifica a posição como simulada inclusive na pausa e na chegada. A geometria da rota é desenhada uma vez; os ticks movem apenas o marcador.
 
-A atribuição dos dados do [OpenStreetMap](https://www.openstreetmap.org/copyright) é apresentada pelo controle de atribuição do MapLibre. Não há download em massa dos servidores de tiles do OSM. Não registramos coordenadas em logs nem pedimos localização. O mapa hospedado recebe as requisições de tiles; o servidor de rotas recebe origem e destino ao tocar em **Calcular rota**. Para não compartilhar esses pontos com o serviço de demonstração, configure seu próprio Valhalla antes de calcular.
+A atribuição dos dados do [OpenStreetMap](https://www.openstreetmap.org/copyright) é apresentada pelo controle de atribuição do MapLibre. Não há download em massa dos servidores de tiles do OSM nem registro de coordenadas pessoais. No Android, somente **Iniciar diagnóstico** pede localização precisa para acessar o receptor; o painel não usa a posição recebida. O mapa hospedado recebe as requisições de tiles; o servidor de rotas recebe origem e destino ao tocar em **Calcular rota**. Para não compartilhar esses pontos com o serviço de demonstração, configure seu próprio Valhalla antes de calcular.
 
 ## Executar no macOS
 
@@ -74,6 +74,8 @@ OPENWAY_ROUTING_DATA=routing-data/fixture ./scripts/start-valhalla.sh routing-da
 | CarPlay | Entrega separada; depende do app iOS e da autorização de navegação da Apple. |
 
 Para aceitar Galileo ao vivo, não basta detectar satélites Galileo ou ver que foram usados na última solução do Android. Um motor independente deve gerar a posição somente com observações Galileo identificadas, registrar a proveniência dos insumos e permitir comparação com referência independente. A validação requer dados gravados e medições reais no aparelho. Nenhuma plataforma tem essa validação nesta entrega.
+
+Consulte [o painel GNSS e o replay Galileo em bancada](docs/gnss-validation.md) para reproduzir a avaliação do RTKLIB. A [matriz de integração veicular](docs/vehicle-integration.md) separa base, build, simulador e veículo.
 
 ## Protocolo de medição
 
