@@ -18,7 +18,9 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-enum class RouteStatus { IDLE, LOADING, READY, UNAVAILABLE, CONNECTION_ERROR, INVALID_SERVER }
+enum class RouteStatus {
+    IDLE, LOADING, READY, UNAVAILABLE, CONNECTION_ERROR, INVALID_SERVER, OUTSIDE_OFFLINE_REGION, OFFLINE_ERROR
+}
 
 class Planner(application: Application) : AndroidViewModel(application) {
     var origin by mutableStateOf<Point?>(null)
@@ -42,6 +44,10 @@ class Planner(application: Application) : AndroidViewModel(application) {
     var storageMessage by mutableStateOf<String?>(null)
         private set
     private val savedRoutes = SavedRouteStore(application.noBackupFilesDir)
+    private val offlineRouter = application as? OfflineRoutingProvider
+    val supportsOfflineRouting: Boolean get() = offlineRouter != null
+    var locallyCalculated by mutableStateOf(false)
+        private set
     private var simulation: Simulation? = null
     private var request: Job? = null
 
@@ -131,6 +137,7 @@ class Planner(application: Application) : AndroidViewModel(application) {
         sample = null
         phase = Phase.READY
         storageMessage = null
+        locallyCalculated = false
     }
 
     private fun loadRoute(value: Route) {
@@ -150,14 +157,29 @@ class Planner(application: Application) : AndroidViewModel(application) {
             status = RouteStatus.INVALID_SERVER
             return
         }
+        requestRoute { Valhalla.route(endpoint, start, finish) }
+    }
+
+    fun calculateOffline() {
+        val start = origin ?: return
+        val finish = destination ?: return
+        val router = offlineRouter ?: return
+        invalidate()
+        requestRoute(local = true) { router.calculateOfflineRoute(start, finish) }
+    }
+
+    private fun requestRoute(local: Boolean = false, fetch: () -> Route) {
         status = RouteStatus.LOADING
         request = viewModelScope.launch {
             try {
-                loadRoute(withContext(Dispatchers.IO) { Valhalla.route(endpoint, start, finish) })
+                loadRoute(withContext(Dispatchers.IO) { fetch() })
+                locallyCalculated = local
+            } catch (_: OutsideOfflineRegion) {
+                status = RouteStatus.OUTSIDE_OFFLINE_REGION
             } catch (_: RouteUnavailable) {
                 status = RouteStatus.UNAVAILABLE
             } catch (_: IOException) {
-                status = RouteStatus.CONNECTION_ERROR
+                status = if (local) RouteStatus.OFFLINE_ERROR else RouteStatus.CONNECTION_ERROR
             } catch (_: JSONException) {
                 status = RouteStatus.UNAVAILABLE
             } catch (_: IllegalArgumentException) {
@@ -181,8 +203,6 @@ class Planner(application: Application) : AndroidViewModel(application) {
         sample = if (phase == Phase.READY) null else current.sample()
     }
 }
-
-private class RouteUnavailable : Exception()
 
 private object Valhalla {
     fun route(endpoint: URI, origin: Point, destination: Point): Route {

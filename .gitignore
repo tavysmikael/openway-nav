@@ -8,7 +8,9 @@ local.properties
 *.apk
 *.jks
 .env
-routing-data/
+/routing-data/*
+!/routing-data/README.md
+!/routing-data/centro-sp-roads.osm.pbf
 
 web/node_modules/
 web/dist/

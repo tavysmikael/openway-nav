@@ -127,6 +127,8 @@ private fun PlanningControls(planner: Planner) {
         RouteStatus.UNAVAILABLE -> "Rota indisponível. Confira os pontos e tente novamente."
         RouteStatus.CONNECTION_ERROR -> "Erro de conexão com Valhalla. Tente novamente."
         RouteStatus.INVALID_SERVER -> "Endereço do Valhalla inválido."
+        RouteStatus.OUTSIDE_OFFLINE_REGION -> "Os dois pontos precisam estar no Centro de São Paulo para calcular offline."
+        RouteStatus.OFFLINE_ERROR -> "Não foi possível carregar os dados de roteamento offline."
         else -> null
     }
     feedback?.let { Text(it) }
@@ -140,7 +142,14 @@ private fun PlanningControls(planner: Planner) {
         }
         OutlinedButton(enabled = planner.origin != null, onClick = planner::clear) { Text("Limpar") }
     }
+    if (planner.supportsOfflineRouting) {
+        OutlinedButton(
+            enabled = planner.destination != null && planner.status != RouteStatus.LOADING,
+            onClick = planner::calculateOffline,
+        ) { Text("Calcular offline") }
+    }
     planner.route?.let { route ->
+        if (planner.locallyCalculated) Text("Rota calculada neste aparelho")
         val distance = String.format(Locale.forLanguageTag("pt-BR"), "%.1f", route.kilometers)
         Text("$distance km · ${(route.seconds / 60).toInt().coerceAtLeast(1)} min estimados")
         Button(onClick = planner::start, enabled = !planner.storageBusy) { Text("Iniciar simulação") }
@@ -150,7 +159,8 @@ private fun PlanningControls(planner: Planner) {
     Text("Disponibilidade offline", style = MaterialTheme.typography.titleMedium)
     Text(if (planner.hasSavedRoute) "Rota salva neste aparelho" else "Nenhuma rota salva")
     Text("Mapa-base offline: ${OfflineBasemap.region}")
-    Text("Recálculo offline: indisponível")
+    Text(if (planner.supportsOfflineRouting) "Recálculo offline: ${OfflineBasemap.region}"
+        else "Recálculo offline: indisponível")
     if (planner.hasSavedRoute) {
         Button(onClick = planner::openSavedRoute, enabled = !planner.storageBusy) { Text("Abrir rota salva") }
         TextButton(onClick = planner::deleteSavedRoute, enabled = !planner.storageBusy) { Text("Remover rota salva") }

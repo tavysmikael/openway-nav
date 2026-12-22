@@ -160,3 +160,51 @@ pmtiles verify app/src/main/assets/centro-sp.pmtiles
 No Android, o arquivo versionado é copiado para armazenamento privado
 antes de o MapLibre solicitar os intervalos de bytes. O estilo local
 não usa tiles, fontes ou sprites remotos.
+
+### APK piloto com recálculo local (Android 8+)
+
+```sh
+./gradlew :app-offline:assembleDebug
+adb install -r app-offline/build/outputs/apk/debug/app-offline-debug.apk
+```
+
+Abra **OpenWay Nav Offline**, ative o modo avião e marque dois pontos
+dentro da cobertura do mapa. Escolha **Calcular offline**. O Valhalla
+Mobile roda no próprio processo, sem servidor, e o resultado pode ser
+salvo ou simulado. Para recalcular, marque um novo par de pontos.
+**Calcular rota**, ao contrário, consulta o servidor configurado.
+A edição piloto tem armazenamento separado e não migra rotas do APK padrão.
+
+O grafo piloto cobre somente o recorte demonstrado. As coordenadas
+fora do recorte são rejeitadas antes de consultar o motor. Próximo
+à borda, a rota pode não existir ou diferir de uma rota calculada no
+grafo completo; não use o piloto como cobertura metropolitana.
+Não há tráfego ao vivo, posição ao vivo ou mudança na política Galileo.
+Web e iOS ainda não incluem mapa-base nem recálculo offline.
+
+O [Valhalla Mobile 0.6.1](https://github.com/Rallista/valhalla-mobile)
+requer API 26 e inclui bibliotecas para ARM64, ARMv7, x86 e x86-64.
+O APK padrão continua com API mínima 23. O grafo foi construído com
+[Valhalla 3.6.3](https://valhalla.github.io/valhalla/building/).
+Para regenerá-lo a partir dos dados incluídos, rode
+`./scripts/build-offline-graph.sh` com Docker. O PBF incluído contém
+vias e restrições (`w/highway`, `r/type=restriction`) e seus membros
+referenciados, extraídos da API de dados do OpenStreetMap em 21/12/2026.
+O [PBF e o grafo derivado](./routing-data/README.md) são distribuídos sob ODbL.
+
+**Validação do piloto:** emulador Android 15 (API 35, ARM64, macOS),
+sem rede ativa. O teste instrumental valida duas rotas distintas com
+geometria e manobras e rejeita destino fora da região:
+
+```sh
+# Use um emulador de testes isolado; restaure a rede quando terminar.
+adb shell cmd connectivity airplane-mode enable
+./gradlew :app-offline:connectedDebugAndroidTest
+adb shell cmd connectivity airplane-mode disable
+```
+
+O teste instrumental é funcional; não mede tempo de rota fria/quente
+em release nem substitui um teste em central física.
+
+[Captura do piloto no emulador](docs/android-offline-pilot.png): mapa
+renderizado em modo avião, com rota de 2,0 km calculada no aparelho.

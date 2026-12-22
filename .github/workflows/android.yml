@@ -24,6 +24,12 @@ jobs:
           packages: 'platforms;android-36 build-tools;35.0.0'
       - run: ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
       - run: ./gradlew :car:lintProjectedDebug :car:lintAutomotiveDebug :car:assembleProjectedDebug :car:assembleAutomotiveDebug
+      - run: ./gradlew :app-offline:lintDebug :app-offline:assembleDebug :app-offline:assembleRelease :app-offline:assembleDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openway-nav-offline-pilot-apk
+          path: app-offline/build/outputs/apk/debug/app-offline-debug.apk
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: openway-nav-test-apk
